@@ -1,0 +1,334 @@
+<section id="__QUIZ_ID__" lang="zh-CN">
+<style>
+#__QUIZ_ID__{container-type:inline-size;overflow-wrap:anywhere;line-height:1.6;--wash:color-mix(in srgb,var(--foreground) 5%,transparent)}
+#__QUIZ_ID__ [hidden]{display:none!important}
+#__QUIZ_ID__ .head{padding-right:80px;margin-bottom:12px}
+#__QUIZ_ID__ .kicker{font-size:11px;letter-spacing:.12em;color:var(--muted-foreground);font-weight:600}
+#__QUIZ_ID__ h2{font-size:22px;line-height:1.35;margin-top:4px}
+#__QUIZ_ID__ .line{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:8px}
+#__QUIZ_ID__ .block{margin:12px 0}
+#__QUIZ_ID__ .stack{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+#__QUIZ_ID__ .soft{padding:12px 14px;border-radius:12px;background:var(--wash)}
+#__QUIZ_ID__ .stem{font-size:18px;line-height:1.55;white-space:pre-wrap}
+#__QUIZ_ID__ .text{white-space:pre-wrap;line-height:1.7}
+#__QUIZ_ID__ .rowq{padding:10px 0;border-bottom:1px solid var(--border)}
+#__QUIZ_ID__ .cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:7px;margin:9px 0}
+#__QUIZ_ID__ .cell{display:grid;min-width:0;justify-items:center;gap:2px}
+#__QUIZ_ID__ .track{min-width:0;max-width:100%}
+#__QUIZ_ID__ .result{font-size:19px;font-weight:600}
+#__QUIZ_ID__ .entry{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:baseline}
+#__QUIZ_ID__ .ok{color:var(--green)}
+#__QUIZ_ID__ .bad{color:var(--red)}
+@container(max-width:430px){#__QUIZ_ID__ .stem{font-size:16px}#__QUIZ_ID__ h2{font-size:20px}#__QUIZ_ID__ .soft{padding:10px}#__QUIZ_ID__ .fig{font-size:12px}}
+</style>
+<div class="head"><div class="kicker" data-el="kind"></div><h2 data-el="title"></h2></div>
+<div class="line block">
+ <div class="track"><select class="form-select" aria-label="切换试卷或题组" data-el="sets"></select></div>
+ <div class="viz-row"><button class="btn" data-el="mode" hidden>返回初答</button><button class="btn" data-el="card">答题卡</button></div>
+</div>
+<div class="line block tabular-nums" aria-live="polite"><span data-el="count"></span><span data-el="status" class="text-small"></span></div>
+<div class="progress" data-el="track" role="progressbar" aria-label="作答进度" aria-valuemin="0"><div class="progress-bar" data-el="bar"></div></div>
+<div class="soft stack block" data-el="scores" hidden></div>
+<nav class="viz-row block" aria-label="题型" data-el="tabs"></nav>
+<div data-el="sheet" class="stack block" hidden></div>
+<div data-el="main">
+ <div class="line block"><strong data-el="part"></strong><span class="text-small" data-el="quota"></span></div>
+ <div class="line">
+  <span data-el="number" class="tabular-nums"></span>
+  <div class="viz-row"><button class="btn" data-el="list">浏览选答题</button><button class="btn btn-ghost" aria-pressed="false" data-el="flag">☆ 标记</button></div>
+ </div>
+ <div class="soft stack block" data-el="picker" hidden></div>
+ <hr>
+ <div data-el="stem" class="stem block" aria-live="polite"></div>
+ <div data-el="table" class="fig"></div>
+ <div data-el="options"></div>
+ <div class="stack block" data-el="write">
+  <label class="form-label" for="__QUIZ_ID__-response">我的作答</label>
+  <textarea class="form-control" id="__QUIZ_ID__-response" data-el="text" rows="5" spellcheck="false"></textarea>
+  <div class="line"><label class="form-check"><input type="checkbox" class="form-check-input" data-el="paper"><span class="form-check-label">已在纸上作答</span></label><span class="text-small text-muted" data-el="length"></span></div>
+ </div>
+ <div class="line block"><span data-el="note" class="text-small" aria-live="polite"></span><button class="btn" data-el="drop" hidden>取消选答</button></div>
+ <div data-el="review" class="stack block" hidden></div>
+ <div class="line block">
+  <button class="btn" data-el="prev">上一题</button>
+  <div class="viz-row"><button class="btn" data-el="jump">下一未答</button><button class="btn" data-el="one">提交本题</button><button class="btn btn-primary" data-el="next">下一题 →</button></div>
+ </div>
+</div>
+<div class="line block"><span class="text-small text-muted" data-el="hint"></span><div class="viz-row"><button class="btn" data-el="again" hidden>错题重练</button><button class="btn" data-el="finish">整组提交</button></div></div>
+<div class="soft stack block" data-el="confirm" hidden>
+ <strong data-el="message" aria-live="polite"></strong>
+ <div class="viz-row"><button class="btn" data-el="cancel">取消</button><button class="btn btn-primary" data-el="yes">确认提交</button></div>
+</div>
+<div data-el="warn" hidden role="alert" class="text-small"></div>
+<script>
+(()=>{
+const data=__QUIZ_DATA__;
+const root=document.getElementById('__QUIZ_ID__'),uid=root.id,el=name=>root.querySelector('[data-el="'+name+'"]');
+const exam=data.mode==='exam',sets=data.sets,all=sets.map(t=>t.sections.flatMap((s,h)=>s.questions.map((q,i)=>({...q,h,n:i+1}))));
+const range=i=>all[i].map((_,j)=>j),make=ids=>({at:ids[0],done:false,a:{},pos:{}}),fresh=i=>({first:make(range(i)),retry:null,ids:[],practice:false});
+let runs=sets.map((_,i)=>fresh(i)),active=0,card=false,timer,serial=0,epoch=0;
+const run=()=>runs[active],redo=()=>run().practice,p=()=>redo()?run().retry:run().first,ids=()=>redo()?run().ids:range(active);
+const unit=()=>sets[active],Q=i=>all[active][i],cur=()=>p().at,S=h=>unit().sections[h],group=h=>ids().filter(i=>Q(i).h===h),sections=()=>[...new Set(ids().map(i=>Q(i).h))];
+const read=(i,state=p())=>state.a[i]||{},edit=()=>p().a[cur()]??(p().a[cur()]={}),has=a=>!!(a.v?.trim()||a.paper||a.omitted),used=(i,state=p())=>has(read(i,state))&&!read(i,state).skip;
+const cap=h=>redo()?group(h).length:S(h).choose,optional=h=>group(h).length>cap(h),answered=h=>group(h).filter(i=>used(i)).length,limit=i=>!used(i)&&answered(Q(i).h)>=cap(Q(i).h);
+const shown=i=>p().done||!!read(i).reveal,waiting=i=>shown(i)&&used(i)&&!Q(i).key&&!Array.isArray(read(i).marks),raw=(i,state=p())=>!used(i,state)?0:Q(i).key?(read(i,state).v===Q(i).key?Q(i).points:0):read(i,state).marks?.length||0;
+const sum=xs=>xs.reduce((a,b)=>a+b,0),round=x=>Math.round(x*100)/100,den=h=>optional(h)?cap(h)*Q(group(h)[0]).points:sum(group(h).map(i=>Q(i).points)),max=h=>redo()?den(h):S(h).total,score=h=>sum(group(h).map(i=>raw(i)))*max(h)/den(h);
+const required=()=>sum(sections().map(cap)),completed=()=>ids().filter(i=>used(i)).length,needs=i=>!used(i)&&!limit(i)&&!shown(i);
+const missed=()=>range(active).filter(i=>{
+ const state=run().first,a=read(i,state),s=S(Q(i).h);
+ return state.done&&(used(i,state)?(Q(i).key||a.marks)&&raw(i,state)<Q(i).points:s.choose===s.questions.length)
+});
+const key=(q,j)=>q.tf?'TF'[j]:String.fromCharCode(65+j),multi=q=>q.key?.length>1;
+function node(tag,cls='',str=''){const x=document.createElement(tag);x.className=cls;x.textContent=str;return x}
+function button(str,fn,cls='btn'){const b=node('button',cls,str);b.type='button';b.onclick=fn;return b}
+function check(str,isRadio=false){
+ const label=node('label','form-check'),input=node('input','form-check-input');
+ input.type=isRadio?'radio':'checkbox';label.append(input,node('span','form-check-label',str));return [label,input]
+}
+function stateLabel(i){
+ if(!shown(i))return used(i)?Q(i).key?read(i).v:'已答':limit(i)||read(i).skip?'未选':'未答';
+ if(!used(i))return optional(Q(i).h)?'未选':'空白';
+ return waiting(i)?'待评':Q(i).key?(raw(i)?'✓ ':'✗ ')+read(i).v:raw(i)+'/'+Q(i).points
+}
+function grid(h,list=false){
+ const box=node('div',list?'stack':'cells');
+ group(h).forEach(i=>{
+  const cell=node('div',list?'entry':'cell'),b=button(String(Q(i).n),()=>go(i)),label=node('span','text-small',(read(i).flag?'★ ':'')+stateLabel(i));
+  if(shown(i)&&used(i)&&!waiting(i))label.classList.add(raw(i)===Q(i).points?'ok':'bad');
+  b.setAttribute('aria-pressed',String(i===cur()));b.setAttribute('aria-label',S(h).name+' 第 '+Q(i).n+' 题 '+label.textContent);
+  cell.append(b);
+  if(list){const info=node('div');info.append(node('div','text',Q(i).q),label);cell.append(info)}else cell.append(label);
+  box.append(cell)
+ });return box
+}
+function move(fn){const a=ids().filter(fn);if(a.length)go(a.find(i=>i>cur())??a[0])}
+function go(i){if(!ids().includes(i))return;p().at=i;p().pos[Q(i).h]=i;card=false;commit()}
+function closeList(){el('picker').hidden=true;el('list').setAttribute('aria-expanded','false')}
+function cancel(){el('confirm').hidden=true;el('finish').hidden=false}
+function update(){
+ const i=cur(),q=Q(i),h=q.h,a=read(i),n=completed(),total=required(),seen=shown(i),locked=limit(i),done=p().done,review=ids().filter(waiting);
+ sets.forEach((s,z)=>{
+  const state=runs[z].first,t=range(z).filter(j=>used(j,state)).length;
+  el('sets').options[z].textContent=s.name+(state.done?' · 已提交':t?' · 已答 '+t:'')
+ });
+ el('sets').value=String(active);
+ el('count').textContent=(redo()?'重练 · ':'')+(done?'已提交':'已答 '+n+' / '+total+' 题');
+ el('status').textContent=done?(review.length?'待自评 '+review.length+' 题':'评分完成'):'标记 '+ids().filter(j=>read(j).flag).length+' 题 · 共 '+sum(sections().map(max))+' 分';
+ el('track').hidden=done;el('track').setAttribute('aria-valuemax',total);el('track').setAttribute('aria-valuenow',n);el('bar').style.width=n/total*100+'%';
+ el('part').textContent=S(h).name;
+ el('quota').textContent=(optional(h)?group(h).length+' 选 '+cap(h)+' · ':'')+(done?round(score(h))+' / '+max(h)+' 分':'已答 '+answered(h)+' / '+cap(h)+' · '+max(h)+' 分');
+ el('number').textContent='第 '+q.n+' 题 · '+q.points+' 分'+(seen?' · '+stateLabel(i):multi(q)?' · 多选':'');
+ el('flag').setAttribute('aria-pressed',String(!!a.flag));el('flag').textContent=a.flag?'★ 已标记':'☆ 标记';
+ el('jump').hidden=done||!ids().some(needs);
+ el('one').hidden=exam||seen||locked;el('one').disabled=!used(i);
+ el('drop').hidden=done||!optional(h)||!has(a);el('drop').textContent=a.skip?'恢复选答':'取消选答';el('drop').disabled=locked;
+ el('text').disabled=locked||seen;el('paper').disabled=locked||seen;el('paper').checked=!!a.paper;
+ el('length').textContent=Array.from(a.v||'').length+' 字符';
+ el('note').textContent=seen?'':locked?'名额已满，请先取消另一题的选答。':a.skip?'已保留草稿，本题暂不计分。':optional(h)?used(i)?'已选答':'作答后自动选入。':multi(q)?'全部选对得分。':'';
+ el('options').querySelectorAll('input').forEach(c=>{c.disabled=seen||locked;c.checked=!!a.v?.includes(c.value)});
+ const val=el('review').querySelector('.self');
+ if(val){
+  val.textContent='自评 '+(waiting(i)?'—':raw(i))+' / '+q.points+' 分';
+  el('review').querySelectorAll('input').forEach((c,j)=>c.checked=!!a.marks?.includes(j))
+ }
+ el('again').hidden=!done||redo()||!missed().length;
+ el('again').textContent=run().retry&&!run().retry.done?'继续重练':'错题重练';
+ el('mode').hidden=!run().retry;el('mode').textContent=redo()?'返回初答':'查看重练';
+ el('hint').textContent=redo()?'重练单独计分，保留初答。':done?'点击题号查看解析。':exam?'交卷后显示答案和得分点。':'可逐题核对，也可整组提交。';
+ el('finish').textContent=done?(redo()?'重做错题':exam?'重做本卷':'重做本组'):exam?'交卷':'整组提交';
+ const box=el('scores');box.hidden=!done;box.replaceChildren();
+ if(done){
+  const top=node('div','line'),actions=node('div','viz-row');
+  top.append(node('strong','',review.length?'当前得分':'总分'),node('span','result tabular-nums',round(sum(sections().map(score)))+' / '+sum(sections().map(max))));
+  box.append(top);
+  const auto=ids().filter(j=>Q(j).key&&(!optional(Q(j).h)||used(j)));
+  if(auto.length){
+   const right=auto.filter(j=>raw(j)>0).length;
+   box.append(node('div','text-small tabular-nums','客观题答对 '+right+' / '+auto.length+' · 正确率 '+round(right*100/auto.length)+'%'))
+  }
+  sections().forEach(k=>{if(max(k)!==den(k))box.append(node('div','text-small',S(k).name+'按原始满分 '+den(k)+' 折算为 '+max(k)+' 分。'))});
+  if(review.length)actions.append(button('下一待评题',()=>move(waiting),'btn btn-primary'));
+  if(auto.some(j=>!raw(j)))actions.append(button('下一客观错题',()=>move(j=>auto.includes(j)&&!raw(j))));
+  if(actions.childElementCount)box.append(actions)
+ }
+}
+function drawReview(){
+ const i=cur(),q=Q(i),a=read(i),host=el('review');host.replaceChildren();host.hidden=!shown(i);if(host.hidden)return;
+ const head=node('div','stack soft');
+ if(q.key)head.append(node('strong','','我的答案 '+(a.v||'未答')+'　正确答案 '+q.key+'　'+raw(i)+' / '+q.points+' 分'));
+ else head.append(node('strong','',used(i)?'我的作答':optional(q.h)?'未选答，供复习':'未作答，计 0 分'),node('div','text',a.v||(a.paper?'纸上作答':a.omitted?'长答案未恢复':'')));
+ host.append(head,node('strong','',q.key?'答案解析':'参考答案'));
+ for(const lang of ['en','cn'])if(q[lang]){const para=node('div','text',q[lang]);para.lang=lang==='cn'?'zh-CN':'en';host.append(para)}
+ if(q.source)host.append(node('div','text-small text-muted',q.source));
+ if(q.key)return;
+ host.append(node('strong','','参考得分点 · 每项 1 分'));
+ const list=node('div');
+ q.rubric.forEach((point,k)=>{
+  const row=node('div','rowq');
+  if(used(i)){
+   const [label,c]=check(point);
+   c.onchange=()=>{const m=new Set(edit().marks||[]);if(c.checked)m.add(k);else m.delete(k);edit().marks=[...m];update();save()};
+   row.append(label)
+  }else row.textContent=point;
+  list.append(row)
+ });
+ host.append(list);
+ if(used(i)){
+  const line=node('div','line');line.append(node('strong','self tabular-nums'),button('本题 0 分',()=>{edit().marks=[];update();save()}));
+  if(p().done)line.append(button('继续评阅',()=>{if(ids().some(j=>j!==i&&waiting(j)))move(waiting);else{card=true;commit()}}));
+  host.append(line)
+ }
+}
+function changed(delay=0){delete edit().skip;delete edit().omitted;closeList();cancel();update();save(delay)}
+function render(){
+ cancel();closeList();
+ const i=cur(),q=Q(i),h=q.h,a=read(i),idx=ids().indexOf(i);
+ el('sheet').hidden=!card;el('main').hidden=card;el('card').textContent=card?'返回题目':'答题卡';
+ el('tabs').hidden=sections().length===1;el('tabs').replaceChildren();el('sheet').replaceChildren();
+ sections().forEach(k=>{
+  const b=button(S(k).name,()=>go(p().pos[k]??group(k)[0]));b.setAttribute('aria-pressed',String(k===h&&!card));el('tabs').append(b);
+  if(card){
+   const line=node('div','line');line.append(node('strong','',S(k).name),node('span','text-small',p().done?round(score(k))+' / '+max(k)+' 分':answered(k)+' / '+cap(k)+' 题'));
+   el('sheet').append(line,grid(k))
+  }
+ });
+ if(card&&ids().some(needs))el('sheet').append(button('定位未答题',()=>move(needs)));
+ el('list').hidden=group(h).length===1;el('list').textContent=optional(h)?'浏览选答题':'跳转题号';
+ el('stem').textContent=q.q;el('table').replaceChildren();
+ if(q.table){
+  const t=node('table','table table-sm'),head=t.createTHead().insertRow(),body=t.createTBody();
+  if(q.table.title)t.createCaption().textContent=q.table.title;
+  q.table.header.forEach(x=>{const cell=node('th','',x);cell.scope='col';head.append(cell)});
+  q.table.rows.forEach(row=>{const r=body.insertRow();row.forEach(x=>r.insertCell().textContent=x)});el('table').append(t)
+ }
+ el('options').replaceChildren();el('write').hidden=!!q.key||shown(i);
+ if(q.key)q.options.forEach((s,k)=>{
+  const code=key(q,k),row=node('div','rowq'),[label,c]=check(code+'．'+s,!multi(q));
+  c.name=uid+'-answer';c.value=code;
+  c.onchange=()=>{
+   if(multi(q)){
+    const picked=new Set(read(i).v||'');if(c.checked)picked.add(code);else picked.delete(code);edit().v=[...picked].sort().join('')
+   }else edit().v=code;
+   changed()
+  };
+  row.append(label);
+  if(shown(i)&&q.key.includes(code))row.append(node('span','text-small ok','✓ 正确选项'));
+  else if(shown(i)&&a.v?.includes(code))row.append(node('span','text-small bad','✗ 所选答案'));
+  el('options').append(row)
+ });
+ el('text').value=q.key?'':a.v||'';el('text').rows=Math.min(10,q.points+2);
+ el('prev').disabled=idx===0;el('next').textContent=idx===ids().length-1?'答题卡':Q(ids()[idx+1]).h===h?'下一题 →':'下一题型 →';
+ drawReview();update()
+}
+function commit(){render();save()}
+el('title').textContent=data.title;el('kind').textContent=exam?'MOCK EXAM　/　模拟考试':'PRACTICE　/　专项练习';
+sets.forEach((s,i)=>el('sets').add(new Option(s.name,String(i))));
+el('sets').onchange=()=>{active=Number(el('sets').value);card=false;commit()};
+el('card').onclick=()=>{card=!card;commit()};
+el('flag').onclick=()=>{edit().flag=!read(cur()).flag;closeList();update();save()};
+el('list').onclick=()=>{if(!el('picker').hidden)return closeList();const h=Q(cur()).h;el('picker').replaceChildren(grid(h,optional(h)));el('picker').hidden=false;el('list').setAttribute('aria-expanded','true')};
+el('text').oninput=e=>{edit().v=e.target.value;changed(300)};
+el('text').onblur=()=>{if(timer)save()};
+el('paper').onchange=e=>{edit().paper=e.target.checked;changed()};
+el('drop').onclick=()=>{edit().skip=!edit().skip;commit()};
+el('prev').onclick=()=>go(ids()[ids().indexOf(cur())-1]);
+el('next').onclick=()=>{const j=ids()[ids().indexOf(cur())+1];if(j===undefined){card=true;commit()}else go(j)};
+el('jump').onclick=()=>move(needs);
+el('one').onclick=()=>{if(!exam&&used(cur())){edit().reveal=true;commit()}};
+el('finish').onclick=()=>{
+ const left=required()-completed();el('confirm').hidden=false;el('finish').hidden=true;
+ el('message').textContent=p().done?(redo()?'清除本次重练记录并重新练习？':'清除本组作答、自评和重练记录，重新开始？'):(left?'还有 '+left+' 题未答，空白按 0 分计。':'已答完。')+'确定提交'+(redo()?'重练':unit().name)+'？';
+ el('yes').textContent=p().done?'确认重做':'确认提交'
+};
+el('cancel').onclick=cancel;
+el('yes').onclick=()=>{
+ if(p().done){if(redo())run().retry=make(ids());else runs[active]=fresh(active);card=false}
+ else{p().done=true;card=true}commit()
+};
+el('mode').onclick=()=>{run().practice=!run().practice;card=false;commit()};
+el('again').onclick=()=>{
+ if(!run().retry||run().retry.done){run().ids=missed();run().retry=make(run().ids)}
+ run().practice=true;card=false;commit()
+};
+const token=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const enc=new TextEncoder(),size=x=>enc.encode(JSON.stringify(x)).length;
+const notice='记录较长，部分作答仅在本次打开期间保留。';
+function warn(msg){el('warn').hidden=!msg;el('warn').textContent=msg}
+async function pack(value){
+ if(size(value)<9500||typeof CompressionStream==='undefined'||typeof DecompressionStream==='undefined')return {raw:value};
+ try{
+  const stream=new Blob([JSON.stringify(value)]).stream().pipeThrough(new CompressionStream('deflate'));
+  const arr=new Uint8Array(await new Response(stream).arrayBuffer());
+  let str='';for(let k=0;k<arr.length;k+=4096)str+=String.fromCharCode(...arr.subarray(k,k+4096));
+  return {zip:btoa(str)}
+ }catch{return {raw:value}}
+}
+function save(delay=0){
+ const rev=++serial;epoch++;clearTimeout(timer);
+ timer=setTimeout(async()=>{
+  timer=null;if(!window.openai?.setWidgetState)return;
+  const snapshot=JSON.parse(JSON.stringify(runs)),meta={uid,token,active,card};
+  const labels=i=>[Q(i).h+1,Q(i).n];
+  const modelContent={title:data.title.slice(0,90),set:active+1,practice:redo(),submitted:p().done,answered:completed(),current:labels(cur()),marked:ids().filter(i=>read(i).flag).slice(0,30).map(labels)};
+  if(p().done){
+   modelContent.score=round(sum(sections().map(score)));modelContent.pending=ids().filter(waiting).length;
+   modelContent.missed=ids().filter(i=>!waiting(i)&&(!optional(Q(i).h)||used(i))&&raw(i)<Q(i).points).slice(0,50).map(labels)
+  }
+  const payload=async()=>({modelContent,privateContent:{...meta,...await pack(snapshot)}});
+  try{
+   let w=await payload();
+   if(size(w)>16000){
+    meta.partial=true;
+    const entries=[];
+    snapshot.forEach((r,z)=>[r.first,r.retry].forEach((u,t)=>{
+     if(!u)return;
+     Object.entries(u.a).forEach(([j,a])=>{
+      if(a.v&&!all[z][j].key)entries.push([a,(z===meta.active?10:0)+(u.at===Number(j)?4:0)+(u.done?0:2)+(+r.practice===t?1:0)])
+     })
+    }));
+    entries.sort((a,b)=>a[1]-b[1]);
+    while(size(w)>16000&&entries.length){
+     for(const [a] of entries.splice(0,Math.max(1,Math.floor(entries.length/10)))){a.omitted=!!a.v.trim();delete a.v}
+     w=await payload()
+    }
+   }
+   if(rev!==serial)return;
+   if(size(w)>16000)throw Error('size');
+   warn(meta.partial||snapshot.some(r=>[r.first,r.retry].some(u=>u&&Object.values(u.a).some(a=>a.omitted)))?notice:'');
+   await window.openai.setWidgetState(w)
+  }catch{if(serial===rev)warn('暂时无法保存完整进度，请保留当前页面。')}
+ },delay)
+}
+function valid(r,z){
+ const items=all[z],indexes=range(z);
+ const ok=(u,idx)=>{
+  if(!u||!idx.includes(u.at)||typeof u.done!=='boolean'||!u.pos||!u.a)return false;
+  if(!Object.entries(u.pos).every(([h,i])=>idx.includes(i)&&String(items[i].h)===h))return false;
+  return Object.entries(u.a).every(([j,a])=>{
+   const q=items[j];if(!idx.includes(Number(j))||!q||!a||typeof a!=='object'||(a.v!==undefined&&typeof a.v!=='string'))return false;
+   if(exam&&a.reveal)return false;
+   if(q.key)return !a.marks&&[...(a.v||'')].every(x=>q.options.some((_,k)=>key(q,k)===x));
+   return a.marks===undefined||(Array.isArray(a.marks)&&new Set(a.marks).size===a.marks.length&&a.marks.every(k=>Number.isInteger(k)&&k>=0&&k<q.points))
+  })
+ };
+ return r&&ok(r.first,indexes)&&typeof r.practice==='boolean'&&Array.isArray(r.ids)&&r.ids.every(i=>indexes.includes(i))&&(r.retry?ok(r.retry,r.ids):!r.practice)
+}
+async function load(w){
+ const m=w?.privateContent;
+ if(!m||m.uid!==uid||m.token===token||!Number.isInteger(m.active)||!sets[m.active])return;
+ const rev=++epoch;
+ try{
+  let x=m.raw;
+  if(!x&&m.zip){
+   const bytes=Uint8Array.from(atob(m.zip),s=>s.charCodeAt(0));
+   x=JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).text())
+  }
+  if(epoch!==rev||!Array.isArray(x)||x.length!==sets.length||!x.every(valid))return;
+  clearTimeout(timer);serial++;active=m.active;card=!!m.card;runs=JSON.parse(JSON.stringify(x));render();warn(m.partial?notice:'')
+ }catch{}
+}
+render();load(window.openai?.widgetState);
+window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)load(e.detail.globals.widgetState)});
+})();
+</script>
+</section>

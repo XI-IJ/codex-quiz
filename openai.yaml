@@ -1,0 +1,4 @@
+interface:
+  display_name: "交互刷题"
+  short_description: "按课件或真题生成各科练习与模拟卷，交卷后看双语解析并逐项自评"
+  default_prompt: "请用 $quiz 根据本次聊天的学习材料出一组能直接作答的练习，提交后给我中英文解析和得分点。"
